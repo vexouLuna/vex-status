@@ -119,7 +119,7 @@ const check = computed(() => results.value[selected.value ?? results.value.lengt
                 <ul v-if="check.conditionResults?.length" class="conds vx-mono small">
                   <li v-for="c in check.conditionResults" :key="c.condition" :class="c.success ? 'is-ok' : 'is-bad'">
                     <span aria-hidden="true">{{ c.success ? '✓' : '×' }}</span>
-                    <span class="sr-only">{{ c.success ? 'passed' : 'failed' }}:</span>
+                    <span class="vx-sr-only">{{ c.success ? 'passed' : 'failed' }}:</span>
                     {{ c.condition }}
                   </li>
                 </ul>
@@ -161,7 +161,6 @@ const check = computed(() => results.value[selected.value ?? results.value.lengt
 .conds li { overflow-wrap: anywhere; }
 .conds .is-ok > span:first-child { color: var(--vx-ok); }
 .conds .is-bad { color: var(--vx-bad); }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @container vx-site (max-width: 700px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
