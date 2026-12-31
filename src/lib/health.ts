@@ -127,8 +127,6 @@ export const ticksOf = (results: CheckResult[]): UptimeTick[] =>
       : `${clock(r.timestamp)} · ${failureOf(r)}`,
   }))
 
-export const averageMs = (results: CheckResult[]) => (results.length ? results.reduce((s, r) => s + ms(r), 0) / results.length : null)
-
 /** "3 min", "2 h 5 min", "1 d 4 h". */
 export function span(msSpan: number): string {
   const m = Math.max(1, Math.round(msSpan / 60000))
@@ -234,7 +232,7 @@ export const PARTIAL_SHARE = 1 / 3
  * A cell's state: Health, plus how much of it was down: `partial` from 5% to a third, `warn` to two thirds,
  * `caution` above that, `down` all of it. `none` is a place in a partial column outside the range (before it, or still to come).
  */
-export type CellStatus = Health | 'partial' | 'caution' | 'none'
+export type CellStatus = Health | 'partial' | 'none'
 export interface GridCell {
   status: CellStatus
   label?: string
@@ -312,10 +310,10 @@ const isLost = (t: number, lost: LostContact[]) => lost.some((l) => t >= l.at &&
  * failed to load), only the checks shown are known.
  */
 function recordOf(results: CheckResult[], events: EndpointEvent[] | undefined, now: number) {
-  if (!events) return { known: results[0] ? Date.parse(results[0].timestamp) : now, started: true, down: [] as [number, number][] }
-  const { since, down } = outagesOf(events, now)
+  if (!events) return { known: results[0] ? Date.parse(results[0].timestamp) : now, started: true, down: [] as [number, number][], blips: [] as [number, number][] }
+  const { since, down, blips } = outagesOf(events, now)
   const started = since > -Infinity
-  return { known: started ? since : events[0] ? Date.parse(events[0].timestamp) : now, started, down }
+  return { known: started ? since : events[0] ? Date.parse(events[0].timestamp) : now, started, down, blips }
 }
 const downIn = (down: [number, number][], from: number, end: number) =>
   down.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, end) - Math.max(a, from)), 0)
@@ -336,8 +334,10 @@ export function gridOf(
   const { cells, cell, column, rows } = GRID[range]
   const last = floorTo(now, cell)
   const first = add(last, cell, 1 - cells)
-  const { known, started, down } = recordOf(results, events, now)
-  const blips = events ? outagesOf(events, now).blips.map(([a]) => a).filter((a) => !isLost(a, lost)) : []
+  const record = recordOf(results, events, now)
+  const { known, started, down } = record
+  const blips = record.blips.map(([a]) => a).filter((a) => !isLost(a, lost))
+  const checks = results.map((r) => ({ r, t: Date.parse(r.timestamp) }))
   const columns: GridCell[][] = []
   for (let col = floorTo(first, column); col <= last; col = add(col, column, 1)) {
     const next = add(col, column, 1)
@@ -352,17 +352,14 @@ export function gridOf(
         if (end <= known) return { status: 'off', label: `${when} · ${started ? 'not checked yet' : 'no record'}` }
         const from = Math.max(start, known)
         const outageMs = downIn(down, from, end)
-        const inCell = results.filter((r) => {
-          const t = Date.parse(r.timestamp)
-          return t >= start && t < stop
-        })
+        const inCell = checks.filter(({ t }) => t >= start && t < stop)
         // A failed check counts as the minute it stands for; checks and events see the same ones, so the larger count wins.
         const failed = Math.max(
-          inCell.filter((r) => !r.success && !isLost(Date.parse(r.timestamp), lost)).length,
+          inCell.filter(({ r, t }) => !r.success && !isLost(t, lost)).length,
           blips.filter((a) => a >= start && a < stop).length,
         )
         if (!outageMs && !failed) {
-          if (inCell.length === 1 && cell.unit === 'min' && cell.n === 1) return { status: 'ok', label: ticksOf(inCell)[0]!.label }
+          if (inCell.length === 1 && cell.unit === 'min' && cell.n === 1) return { status: 'ok', label: ticksOf([inCell[0]!.r])[0]!.label }
           return { status: 'ok', label: `${when} · up` }
         }
         const ratio = Math.min(1, (outageMs + failed * 60_000) / (end - from))

@@ -38,7 +38,7 @@ const show = computed<Show>({
 
 const endpoints = computed(() => live.data.value ?? [])
 const overall = computed(() => overallOf(endpoints.value))
-const visible = computed(() => (show.value === 'all' ? endpoints.value : endpoints.value.filter((e) => healthOf(e.results, numbersOf(e)?.uptime) !== 'ok')))
+const visible = computed(() => (show.value === 'all' ? endpoints.value : endpoints.value.filter((e) => healthOf(e.results, numbersByKey.value.get(e.key)?.uptime) !== 'ok')))
 const groups = computed(() => groupsOf(visible.value))
 // Same-minute failed checks across most services: shown once, not against any service.
 const lost = computed(() => lostContactOf(endpoints.value, live.updated.value ?? undefined))
@@ -55,6 +55,8 @@ const loadNumbers = (force = false) => {
 watch([() => endpoints.value.map((e) => e.key).join(), period, live.updated], () => loadNumbers())
 const numbersOf = (e: EndpointStatus) =>
   period.value === '1y' ? { uptime: yearUptimeOf(e.events, live.updated.value ?? undefined), responseTime: null } : numbers.get(e.key, period.value)
+// Worked out once per change, not on each render: a year's uptime parses every event.
+const numbersByKey = computed(() => new Map(endpoints.value.map((e) => [e.key, numbersOf(e)])))
 function refresh() {
   void live.reload()
   loadNumbers(true)
@@ -141,8 +143,8 @@ const showOptions = [
               :key="e.key"
               :endpoint="e"
               :range="period"
-              :uptime="numbersOf(e)?.uptime"
-              :response-time="numbersOf(e)?.responseTime"
+              :uptime="numbersByKey.get(e.key)?.uptime"
+              :response-time="numbersByKey.get(e.key)?.responseTime"
               :now="live.updated.value ?? now"
               :lost="lost"
             />
